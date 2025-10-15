@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart Recipe Chatbot</title>
+    <style>
+        /* Global styles */
+        :root {
+          --bg-start: #ffecd2;
+          --bg-end: #fcb69f;
+          --primary: #7c3aed;
+          --primary-700: #6d28d9;
+          --text: #0f172a;
+          --muted: #475569;
+          --bubble-user: #eef2ff;
+          --bubble-bot: #ffffff;
+          --success: #10b981;
+          --warning: #f59e0b;
+        }
+
+        * { box-sizing: border-box; }
+        html, body { height: 100%; }
+        body {
+          margin: 0;
+          font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, Noto Sans, "Apple Color Emoji", "Segoe UI Emoji";
+          color: var(--text);
+          background: radial-gradient(1200px 600px at 20% 0%, #fde68a 0%, transparent 70%),
+                      radial-gradient(900px 500px at 100% 30%, #fca5a5 0%, transparent 65%),
+                      linear-gradient(135deg, var(--bg-start), var(--bg-end));
+        }
+
+        .app {
+          min-height: 100%;
+          max-width: 920px;
+          margin: 0 auto;
+          padding: 16px;
+          display: grid;
+          grid-template-rows: auto 1fr auto;
+          gap: 12px;
+        }
+
+        .app-header {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+        .app-header .logo { font-size: 28px; }
+        .app-header h1 {
+          margin: 0;
+          font-size: 22px;
+          font-weight: 700;
+        }
+
+        .chat-container {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 12px;
+        }
+
+        .chat-window {
+          background: rgba(255,255,255,0.7);
+          backdrop-filter: blur(6px);
+          border-radius: 16px;
+          padding: 12px;
+          height: 54vh;
+          overflow-y: auto;
+          box-shadow: 0 12px 28px rgba(124, 58, 237, 0.18);
+        }
+
+        .msg { display: flex; margin: 8px 0; gap: 8px; }
+        .msg.user { justify-content: flex-end; }
+        .msg .bubble {
+          max-width: 80%;
+          padding: 10px 12px;
+          border-radius: 14px;
+          line-height: 1.4;
+          box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+        }
+        .msg.user .bubble {
+          background: var(--bubble-user);
+          border-bottom-right-radius: 4px;
+          border: 1px solid #c7d2fe;
+        }
+        .msg.bot .bubble {
+          background: var(--bubble-bot);
+          border-bottom-left-radius: 4px;
+          border: 1px solid #f1f5f9;
+        }
+        .msg .meta {
+          font-size: 11px;
+          color: var(--muted);
+          margin: 0 8px;
+          align-self: flex-end;
+        }
+
+        .recipe-cards {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+          gap: 12px;
+        }
+
+        .card {
+          background: #fff;
+          border-radius: 14px;
+          overflow: hidden;
+          box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+          display: flex;
+          flex-direction: column;
+        }
+        .card img { width: 100%; height: 140px; object-fit: cover; }
+        .card .card-body { padding: 10px 12px; }
+        .card .title { font-weight: 700; margin: 2px 0 6px; }
+        .pill-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+        .pill {
+          font-size: 11px;
+          background: #f1f5f9;
+          color: #0f172a;
+          padding: 4px 8px;
+          border-radius: 999px;
+        }
+        .nutrition { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+        .chat-input {
+          display: grid;
+          grid-template-columns: 1fr auto;
+          gap: 8px;
+        }
+        .chat-input input {
+          padding: 12px 14px;
+          border-radius: 999px;
+          border: 1px solid #e2e8f0;
+          outline: none;
+          font-size: 15px;
+          background: #fff;
+        }
+        .chat-input button {
+          padding: 12px 18px;
+          border-radius: 999px;
+          border: none;
+          color: #fff;
+          background: var(--primary);
+          font-weight: 600;
+          cursor: pointer;
+          box-shadow: 0 8px 22px rgba(124, 58, 237, 0.35);
+        }
+        .chat-input button:hover { background: var(--primary-700); }
+
+        /* Timer styles */
+        .step { margin: 6px 0; }
+        .timer-row {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          margin-left: 4px;
+        }
+        .timer-btn {
+          padding: 4px 8px;
+          border-radius: 8px;
+          border: 1px solid #e2e8f0;
+          background: #fff;
+          cursor: pointer;
+          font-size: 12px;
+        }
+        .timer-display { font-size: 12px; color: var(--muted); min-width: 36px; text-align: right; }
+
+        @media (max-width: 640px) {
+          .chat-window { height: 56vh; }
+          .card img { height: 120px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <header class="app-header">
+            <div class="logo">🍳</div>
+            <h1>Smart Recipe Chatbot</h1>
+        </header>
+
+        <main class="chat-container">
+            <div id="chat" class="chat-window" aria-live="polite"></div>
+        </main>
+
+        <form id="chat-form" class="chat-input" autocomplete="off">
+            <input id="message" name="message" type="text" placeholder="Tell me your ingredients… e.g., I have rice and tomato" aria-label="Your message" />
+            <button type="submit" aria-label="Send">Send</button>
+        </form>
+    </div>
+
+    <template id="message-template">
+        <div class="msg">
+            <div class="bubble"></div>
+            <div class="meta"></div>
+        </div>
+    </template>
+
+    <script>
+        const chatWindow = document.getElementById('chat');
+        const chatForm = document.getElementById('chat-form');
+        const messageInput = document.getElementById('message');
+        const msgTemplate = document.getElementById('message-template');
+
+        const timers = new Map(); // stepId -> intervalId
+
+        // Recipe dataset
+        const RECIPES = [
+          {
+            id: 'tomato_rice',
+            name: 'Tomato Rice',
+            ingredients: ['rice', 'tomato', 'onion', 'garlic', 'oil', 'salt', 'spices'],
+            diet_labels: ['vegetarian', 'vegan'],
+            nutrition: { calories: 420, protein_g: 9, carbs_g: 78, fat_g: 8 },
+            image: 'https://images.unsplash.com/photo-1623065425902-8841a2a7f1f0?auto=format&fit=crop&w=800&q=60',
+            steps: [
+              { text: 'Heat oil in a pan over medium heat.', suggested_minutes: 2 },
+              { text: 'Add chopped onions and sauté until translucent.', suggested_minutes: 4 },
+              { text: 'Stir in minced garlic and chopped tomatoes; cook until soft.', suggested_minutes: 5 },
+              { text: 'Add rinsed rice, salt, and spices; mix well.', suggested_minutes: 2 },
+              { text: 'Add water, bring to a boil, then cover and simmer until rice is done.', suggested_minutes: 15 },
+            ],
+          },
+          {
+            id: 'spinach_omelette',
+            name: 'Spinach Omelette',
+            ingredients: ['eggs', 'spinach', 'onion', 'salt', 'pepper', 'oil'],
+            diet_labels: ['vegetarian', 'high-protein'],
+            nutrition: { calories: 260, protein_g: 18, carbs_g: 5, fat_g: 18 },
+            image: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=60',
+            steps: [
+              { text: 'Beat eggs with salt and pepper.', suggested_minutes: 1 },
+              { text: 'Sauté onions and spinach in a pan with a little oil.', suggested_minutes: 3 },
+              { text: 'Pour eggs over the spinach and cook until set; fold and serve.', suggested_minutes: 5 },
+            ],
+          },
+          {
+            id: 'chickpea_salad',
+            name: 'Chickpea Salad',
+            ingredients: ['chickpeas', 'tomato', 'cucumber', 'onion', 'lemon', 'olive oil', 'salt', 'pepper'],
+            diet_labels: ['vegan', 'high-protein'],
+            nutrition: { calories: 320, protein_g: 14, carbs_g: 40, fat_g: 12 },
+            image: 'https://images.unsplash.com/photo-1568605114967-8130f3a36994?auto=format&fit=crop&w=800&q=60',
+            steps: [
+              { text: 'Rinse and drain chickpeas.', suggested_minutes: 2 },
+              { text: 'Chop tomato, cucumber, and onion.', suggested_minutes: 5 },
+              { text: 'Toss with lemon juice, olive oil, salt, and pepper.', suggested_minutes: 2 },
+            ],
+          },
+          {
+            id: 'garlic_butter_pasta',
+            name: 'Garlic Butter Pasta',
+            ingredients: ['pasta', 'garlic', 'butter', 'parsley', 'salt', 'pepper'],
+            diet_labels: ['vegetarian'],
+            nutrition: { calories: 520, protein_g: 12, carbs_g: 75, fat_g: 18 },
+            image: 'https://images.unsplash.com/photo-1529042410759-befb1204b468?auto=format&fit=crop&w=800&q=60',
+            steps: [
+              { text: 'Boil pasta in salted water until al dente.', suggested_minutes: 10 },
+              { text: 'Melt butter and sauté minced garlic gently.', suggested_minutes: 3 },
+              { text: 'Toss pasta with garlic butter, season, and garnish with parsley.', suggested_minutes: 2 },
+            ],
+          },
+          {
+            id: 'chicken_stir_fry',
+            name: 'Chicken Stir Fry',
+            ingredients: ['chicken', 'bell pepper', 'broccoli', 'soy sauce', 'garlic', 'ginger', 'oil'],
+            diet_labels: ['high-protein', 'low-carb'],
+            nutrition: { calories: 280, protein_g: 32, carbs_g: 12, fat_g: 12 },
+            image: 'https://images.unsplash.com/photo-1603133872878-684f208fb84b?auto=format&fit=crop&w=800&q=60',
+            steps: [
+              { text: 'Cut chicken into bite-sized pieces and season.', suggested_minutes: 3 },
+              { text: 'Heat oil in a wok or large pan over high heat.', suggested_minutes: 2 },
+              { text: 'Stir-fry chicken until golden brown.', suggested_minutes: 6 },
+              { text: 'Add vegetables and stir-fry until crisp-tender.', suggested_minutes: 4 },
+              { text: 'Add sauce and toss everything together.', suggested_minutes: 2 },
+            ],
+          },
+          {
+            id: 'quinoa_bowl',
+            name: 'Quinoa Power Bowl',
+            ingredients: ['quinoa', 'avocado', 'black beans', 'corn', 'lime', 'cilantro', 'olive oil'],
+            diet_labels: ['vegan', 'high-protein', 'gluten-free'],
+            nutrition: { calories: 380, protein_g: 16, carbs_g: 52, fat_g: 12 },
+            image: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=800&q=60',
+            steps: [
+              { text: 'Cook quinoa according to package instructions.', suggested_minutes: 15 },
+              { text: 'Drain and rinse black beans.', suggested_minutes: 2 },
+              { text: 'Dice avocado and chop cilantro.', suggested_minutes: 3 },
+              { text: 'Mix quinoa with beans, corn, and seasonings.', suggested_minutes: 2 },
+              { text: 'Top with avocado and cilantro, drizzle with lime.', suggested_minutes: 1 },
+            ],
+          }
+        ];
+
+        function normalizeTokens(text) {
+          const lower = text.toLowerCase();
+          const cleaned = lower.replace(/\band\b|\bor\b|\/|\\|;|\n|\t|\.|\|/g, ',');
+          return cleaned.split(/,|\s+/).map(s => s.trim()).filter(s => s && /^[a-z]+$/.test(s));
+        }
+
+        function scoreRecipe(tokens, recipe) {
+          const input = new Set(tokens);
+          const ing = new Set(recipe.ingredients);
+          let score = 0;
+          for (const t of input) if (ing.has(t)) score++;
+          return score;
+        }
+
+        function matchRecipes(userText) {
+          const tokens = normalizeTokens(userText);
+          if (!tokens.length) return [];
+          const withScores = RECIPES.map(r => ({ score: scoreRecipe(tokens, r), recipe: r }));
+          const filtered = withScores.filter(x => x.score > 0).sort((a,b) => b.score - a.score || a.recipe.name.localeCompare(b.recipe.name));
+          return filtered.slice(0,3).map(x => x.recipe);
+        }
+
+        function findRecipeByName(userText) {
+          const q = userText.toLowerCase();
+          let best = null;
+          for (const r of RECIPES) {
+            const name = r.name.toLowerCase();
+            if (q.includes(name) || name.includes(q)) {
+              best = r; break;
+            }
+          }
+          return best;
+        }
+
+        function detectIntent(userText) {
+          const q = userText.toLowerCase();
+          if (/\bhow (do i|to) make\b|\brecipe for\b|\bcook\b/.test(q)) return 'HOW_TO';
+          if (/\bingredient(s)?\b|\bwhat do i need\b/.test(q)) return 'INGREDIENTS';
+          if (/\bcalorie(s)?\b|\bnutrition\b|\bprotein\b|\bfat\b|\bcarb/.test(q)) return 'NUTRITION';
+          if (/\bvegan\b|\bvegetarian\b|\bhigh protein\b|\bgluten\b/.test(q)) return 'DIET';
+          return 'ING_MATCH';
+        }
+
+        function buildReply(userText, candidates) {
+          const intent = detectIntent(userText);
+          const named = findRecipeByName(userText);
+          if (named && intent !== 'ING_MATCH') {
+            if (intent === 'HOW_TO') {
+              const stepsText = named.steps.map((s,i)=>`${i+1}. ${s.text}`).join('\n');
+              return { reply: `Here is how to make ${named.name}:\n${stepsText}\n\nWant timers for these steps?`, recipes: [named], steps: named.steps };
+            }
+            if (intent === 'INGREDIENTS') {
+              return { reply: `${named.name} ingredients: ${named.ingredients.join(', ')}`, recipes: [named], steps: [] };
+            }
+            if (intent === 'NUTRITION') {
+              const n = named.nutrition; const labels = named.diet_labels.join(', ');
+              return { reply: `${named.name} nutrition (approx): ${n.calories} kcal, ${n.protein_g} g protein, ${n.carbs_g} g carbs, ${n.fat_g} g fat. Diet: ${labels}.`, recipes: [named], steps: [] };
+            }
+            if (intent === 'DIET') {
+              return { reply: `${named.name} diet labels: ${named.diet_labels.join(', ')}.`, recipes: [named], steps: [] };
+            }
+          }
+
+          if (!candidates.length) {
+            return {
+              reply: "I couldn't find a match in my recipe database. Try listing a few core ingredients like 'eggs, spinach, onion' or ask about specific recipes like 'how to make tomato rice'.",
+              recipes: [],
+              steps: []
+            };
+          }
+          const top = candidates[0];
+          const names = candidates.length > 1 ? candidates.map(c => c.name).join(', ') : top.name;
+          const opener = `Here are some recipes you can try: ${names}.\nI can walk you through cooking ${top.name}.`;
+          const ingredientsList = top.ingredients.join(', ');
+          const stepsText = top.steps.map((s, i) => `${i+1}. ${s.text}`).join('\n');
+          const closing = "\nWould you like me to set timers for the steps?";
+          return {
+            reply: `${opener}\n\nTop pick: ${top.name}\nIngredients: ${ingredientsList}\nSteps:\n${stepsText}${closing}`,
+            recipes: candidates,
+            steps: top.steps
+          };
+        }
+
+        function recipesAsInlineCardsHTML(recipes) {
+          if (!recipes || !recipes.length) return '';
+          const items = recipes.map(r => `
+            <div class="card" style="margin-top:8px;">
+              <img src="${r.image}" alt="${r.name}" />
+              <div class="card-body">
+                <div class="title">${r.name}</div>
+                <div class="nutrition">Calories: ${r.nutrition.calories} kcal · Protein: ${r.nutrition.protein_g} g</div>
+                <div class="pill-row">${r.diet_labels.map(l => `<span class="pill">${l}</span>`).join('')}</div>
+              </div>
+            </div>
+          `).join('');
+          return `<div>${items}</div>`;
+        }
+
+        function appendMessage(role, text, html = null) {
+          const clone = msgTemplate.content.cloneNode(true);
+          const root = clone.querySelector('.msg');
+          const bubble = clone.querySelector('.bubble');
+          const meta = clone.querySelector('.meta');
+          root.classList.add(role);
+          root.classList.add(role === 'user' ? 'user' : 'bot');
+          if (html) {
+            bubble.innerHTML = html;
+          } else {
+            bubble.textContent = text;
+          }
+          meta.textContent = new Date().toLocaleTimeString();
+          chatWindow.appendChild(clone);
+          chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        function formatStepsWithTimers(steps) {
+          return steps.map((s, idx) => {
+            const mins = s.suggested_minutes || 1;
+            const stepId = `step-${Date.now()}-${idx}-${Math.random().toString(36).slice(2,7)}`;
+            return `
+              <div class="step" data-step-id="${stepId}">
+                ${idx + 1}. ${s.text}
+                <span class="timer-row">
+                  <button class="timer-btn" data-action="start" data-mins="${mins}" data-target="${stepId}">Start ${mins}m</button>
+                  <button class="timer-btn" data-action="stop" data-target="${stepId}">Stop</button>
+                  <span class="timer-display" id="${stepId}-display">${String(mins).padStart(2,'0')}:00</span>
+                </span>
+              </div>
+            `;
+          }).join('');
+        }
+
+        function attachTimerHandlers(container) {
+          container.querySelectorAll('.timer-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const action = btn.getAttribute('data-action');
+              const target = btn.getAttribute('data-target');
+              const mins = parseInt(btn.getAttribute('data-mins') || '1', 10);
+              if (action === 'start') startTimer(target, mins);
+              if (action === 'stop') stopTimer(target);
+            });
+          });
+        }
+
+        function startTimer(stepId, minutes) {
+          stopTimer(stepId);
+          const display = document.getElementById(`${stepId}-display`);
+          let remaining = minutes * 60;
+          display.textContent = formatSeconds(remaining);
+          const intervalId = setInterval(() => {
+            remaining -= 1;
+            if (remaining <= 0) {
+              clearInterval(intervalId);
+              timers.delete(stepId);
+              display.textContent = '00:00';
+              display.style.color = '#ef4444';
+              try { new AudioContext(); } catch (e) {}
+              alert('Time\'s up for this step!');
+              return;
+            }
+            display.textContent = formatSeconds(remaining);
+          }, 1000);
+          timers.set(stepId, intervalId);
+        }
+
+        function stopTimer(stepId) {
+          const intervalId = timers.get(stepId);
+          if (intervalId) clearInterval(intervalId);
+          timers.delete(stepId);
+        }
+
+        function formatSeconds(total) {
+          const m = Math.floor(total / 60);
+          const s = total % 60;
+          return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+        }
+
+        function sendMessage(text) {
+          appendMessage('user', text);
+          appendMessage('bot', 'Thinking…');
+          
+          setTimeout(() => {
+            const candidates = matchRecipes(text);
+            const data = buildReply(text, candidates);
+            chatWindow.lastElementChild.querySelector('.bubble').textContent = data.reply;
+            
+            if (Array.isArray(data.recipes) && data.recipes.length) {
+              const cardsHTML = recipesAsInlineCardsHTML(data.recipes);
+              if (cardsHTML) appendMessage('bot', '', cardsHTML);
+            }
+            
+            if (Array.isArray(data.steps) && data.steps.length) {
+              const html = `<div>${formatStepsWithTimers(data.steps)}</div>`;
+              appendMessage('bot', '', html);
+              const nodes = chatWindow.querySelectorAll('.msg.bot');
+              const last = nodes[nodes.length - 1];
+              attachTimerHandlers(last);
+            }
+            
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+          }, 1000);
+        }
+
+        chatForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const text = messageInput.value.trim();
+          if (!text) return;
+          messageInput.value = '';
+          sendMessage(text);
+        });
+
+        // Warm welcome
+        appendMessage('bot', "Hi! I'm your Smart Recipe Chatbot 🍳\n\nTell me what ingredients you have, and I'll suggest delicious recipes with step-by-step instructions and cooking timers!\n\nTry saying: 'I have rice and tomato' or 'How do I make spinach omelette?'");
+    </script>
+</body>
+</html>
